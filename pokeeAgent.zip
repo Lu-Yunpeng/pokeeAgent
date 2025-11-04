@@ -1,0 +1,423 @@
+```
+File: pokeeAgent/pom.xml
+```
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>3.3.0</version>
+        <relativePath/> <!-- lookup parent from repository -->
+    </parent>
+    <groupId>com.pokee</groupId>
+    <artifactId>agent</artifactId>
+    <version>0.0.1-SNAPSHOT</version>
+    <name>pokeeAgent</name>
+    <description>A smart agent framework using Spring AI</description>
+    <properties>
+        <java.version>17</java.version>
+        <spring-ai.version>1.0.0-M1</spring-ai.version>
+    </properties>
+    <dependencies>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-openai-spring-boot-starter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>org.springframework.ai</groupId>
+                <artifactId>spring-ai-bom</artifactId>
+                <version>${spring-ai.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
+
+    <repositories>
+        <repository>
+            <id>spring-milestones</id>
+            <name>Spring Milestones</name>
+            <url>https://repo.spring.io/milestone</url>
+            <snapshots>
+                <enabled>false</enabled>
+            </snapshots>
+        </repository>
+    </repositories>
+
+</project>
+```
+File: pokeeAgent/README.md
+```
+# Design Document: pokeeAgent
+
+## 1. Introduction
+
+`pokeeAgent` is a smart agent framework designed to handle complex user queries by decomposing them into smaller, manageable tasks and delegating them to a network of specialized sub-agents. The core of this project is built using Java and the Spring AI framework, which provides a robust and modular foundation for integrating artificial intelligence capabilities into Spring applications [[Spring AI](https://spring.io/projects/spring-ai)].
+
+The primary goal of `pokeeAgent` is to create an intelligent, extensible system where a central orchestrator can understand a high-level user request, break it down logically, and leverage specialized agents to execute each part of the plan. This approach allows for greater modularity, maintainability, and the ability to solve multifaceted problems that a single monolithic AI model might struggle with.
+
+## 2. Project Architecture
+
+The `pokeeAgent` project will be implemented using a **Master Control Program (MCP)** architecture. This design pattern features a central orchestrator (the MCP) that manages the overall workflow and a set of specialized, independent sub-agents that perform specific functions.
+
+### Master Control Program (MCP)
+
+The MCP is the brain of the `pokeeAgent` system. Its key responsibilities include:
+
+- **Receiving and Interpreting User Queries**: The MCP serves as the primary entry point for all user requests. It uses an underlying AI model to understand the intent and scope of the query.
+- **Task Decomposition**: Based on the initial query, the MCP formulates a multi-step plan. It breaks down the complex request into a sequence or a graph of smaller, atomic tasks.
+- **Sub-Agent Identification and Delegation**: For each decomposed task, the MCP identifies the most suitable sub-agent from its registry. It then delegates the task to that agent, providing it with the necessary context and input.
+- **State Management and Aggregation**: The MCP monitors the execution status of all delegated tasks. Once the sub-agents complete their work, the MCP aggregates their outputs, synthesizes a final, coherent response, and presents it to the user.
+
+### Specialized Sub-Agents
+
+Sub-agents are focused, single-purpose components designed to excel at a specific type of task. They are registered with the MCP and are invoked as needed. This modular design allows for easy extension and maintenance. Initial sub-agents will include:
+
+- **`CodeGenerationAgent`**: Specializes in writing, analyzing, or debugging code snippets in various programming languages. It would handle queries like "Write a Python function to sort a list" or "Find the bug in this Java code."
+- **`ResearchAgent`**: Responsible for information retrieval. It can browse the web, query databases, or search through document repositories to answer questions like "What were the key findings of the latest Spring AI release?" or "Summarize articles about multi-agent systems."
+- **`DataAnalysisAgent`**: Handles tasks related to data processing, analysis, and visualization. It could answer queries like "Analyze this CSV file and show the sales trend for the last quarter."
+
+This architecture is highly extensible, allowing for the future addition of other agents, such as a `FileSystemAgent`, `EmailAgent`, or `CalendarAgent`.
+```
+File: pokeeAgent/src/main/resources/application.properties
+```
+# OpenAI Configuration
+# It is a best practice to use environment variables for sensitive keys [[Spring AI 1.0 GA is Here - Build Java AI Apps End-to-End on Azure Today | Microsoft Community Hub](https://techcommunity.microsoft.com/blog/appsonazureblog/spring-ai-1-0-ga-is-here---build-java-ai-apps-end-to-end-on-azure-today/4414763)].
+spring.ai.openai.api-key=${OPENAI_API_KEY}
+spring.ai.openai.chat.options.model=gpt-4o
+```
+File: pokeeAgent/src/main/java/com/pokee/agent/PokeeAgentApplication.java
+```
+package com.pokee.agent;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+
+@SpringBootApplication
+public class PokeeAgentApplication {
+
+    public static void main(String args) {
+        SpringApplication.run(PokeeAgentApplication.class, args);
+    }
+
+}
+```
+File: pokeeAgent/src/main/java/com/pokee/agent/agent/Agent.java
+```
+package com.pokee.agent.agent;
+
+/**
+ * Defines the contract for all specialized sub-agents.
+ * Each agent must be able to execute a given task and return a result.
+ */
+public interface Agent {
+
+    /**
+     * Executes a specific task with optional context.
+     *
+     * @param task The description of the task to be performed.
+     * @param context Additional information from previous steps that might be needed.
+     * @return A String containing the result of the task execution.
+     */
+    String execute(String task, String context);
+}
+```
+File: pokeeAgent/src/main/java/com/pokee/agent/agent/ResearchAgent.java
+```
+package com.pokee.agent.agent;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.stereotype.Component;
+
+/**
+ * An agent specializing in information retrieval tasks.
+ * It can browse the web, query databases, or search documents.
+ */
+@Component("ResearchAgent")
+public class ResearchAgent implements Agent {
+
+    private static final Logger logger = LoggerFactory.getLogger(ResearchAgent.class);
+    private final ChatClient chatClient;
+
+    public ResearchAgent(ChatClient.Builder chatClientBuilder) {
+        this.chatClient = chatClientBuilder.build();
+    }
+
+    @Override
+    public String execute(String task, String context) {
+        logger.info("ResearchAgent executing task: {}", task);
+
+        // Placeholder for actual research logic (e.g., web search, RAG).
+        // For now, we use the LLM to simulate a research task.
+        String prompt = "Perform a research task to answer the following query. Provide a concise summary.\n" +
+                "Query: " + task + "\n" +
+                "Context from previous steps (if any): " + (context != null ? context : "None");
+
+        return this.chatClient.prompt()
+                .user(prompt)
+                .call()
+                .content();
+    }
+}
+```
+File: pokeeAgent/src/main/java/com/pokee/agent/agent/CodeGenerationAgent.java
+```
+package com.pokee.agent.agent;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.stereotype.Component;
+
+/**
+ * An agent specializing in writing, analyzing, or debugging code.
+ */
+@Component("CodeGenerationAgent")
+public class CodeGenerationAgent implements Agent {
+
+    private static final Logger logger = LoggerFactory.getLogger(CodeGenerationAgent.class);
+    private final ChatClient chatClient;
+
+    public CodeGenerationAgent(ChatClient.Builder chatClientBuilder) {
+        this.chatClient = chatClientBuilder.build();
+    }
+
+    @Override
+    public String execute(String task, String context) {
+        logger.info("CodeGenerationAgent executing task: {}", task);
+
+        // Placeholder for actual code generation logic.
+        // For now, we use the LLM to generate code based on the task and context.
+        String prompt = "Generate a code snippet for the following task. Use the provided context for guidance.\n" +
+                "Task: " + task + "\n" +
+                "Context from previous steps: " + (context != null ? context : "None");
+
+        return this.chatClient.prompt()
+                .user(prompt)
+                .call()
+                .content();
+    }
+}
+```
+File: pokeeAgent/src/main/java/com/pokee/agent/orchestrator/MasterControlProgram.java
+```
+package com.pokee.agent.orchestrator;
+
+import com.pokee.agent.agent.Agent;
+import com.pokee.agent.dto.Plan;
+import com.pokee.agent.dto.Task;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.prompt.PromptTemplate;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
+import org.springframework.stereotype.Service;
+
+import java.util.Map;
+import java.util.stream.Collectors;
+
+/**
+ * The Master Control Program (MCP) orchestrates the entire workflow.
+ * It decomposes user queries into a plan and delegates tasks to specialized agents.
+ */
+@Service
+public class MasterControlProgram {
+
+    private static final Logger logger = LoggerFactory.getLogger(MasterControlProgram.class);
+    private final ChatClient chatClient;
+    private final ApplicationContext applicationContext;
+
+    private static final String DECOMPOSITION_PROMPT = """
+            You are a master planner. Your job is to take a complex user query and break it down into a logical, step-by-step plan.
+            For each step, identify the task to be performed and the type of agent best suited to handle it.
+            The available agent types are: ResearchAgent, CodeGenerationAgent.
+
+            User Query: "{query}"
+
+            Respond with a JSON object that follows the structure of the Plan class.
+            """;
+
+    @Autowired
+    public MasterControlProgram(ChatClient.Builder chatClientBuilder, ApplicationContext applicationContext) {
+        this.chatClient = chatClientBuilder.build();
+        this.applicationContext = applicationContext;
+    }
+
+    /**
+     * Receives a user query, creates a plan, and executes it.
+     * @param userQuery The high-level query from the user.
+     * @return The final, aggregated result from executing the plan.
+     */
+    public String processUserQuery(String userQuery) {
+        logger.info("Received user query: {}", userQuery);
+
+        // 1. Task Decomposition
+        Plan plan = decomposeQueryIntoPlan(userQuery);
+        if (plan == null || plan.getPlan() == null || plan.getPlan().isEmpty()) {
+            logger.error("Failed to create a valid plan for the query.");
+            return "I'm sorry, I could not create a plan to handle your request.";
+        }
+        logger.info("Generated plan with {} steps.", plan.getPlan().size());
+
+        // 2. Task Delegation and Execution
+        StringBuilder context = new StringBuilder();
+        for (Task task : plan.getPlan()) {
+            logger.info("Executing Step {}: [Agent: {}] - {}", task.getStep(), task.getAgent_type(), task.getTask());
+            try {
+                Agent agent = (Agent) applicationContext.getBean(task.getAgent_type());
+                String result = agent.execute(task.getTask(), context.toString());
+
+                // Append result to context for subsequent tasks
+                context.append("Result from Step ").append(task.getStep()).append(" (").append(task.getAgent_type()).append("):\n");
+                context.append(result).append("\n\n");
+
+            } catch (Exception e) {
+                logger.error("Error executing task for agent {}: {}", task.getAgent_type(), e.getMessage());
+                return "An error occurred during plan execution at step " + task.getStep();
+            }
+        }
+
+        // 3. Aggregation and Final Response
+        logger.info("Plan execution complete. Aggregating results.");
+        return aggregateResults(context.toString());
+    }
+
+    /**
+     * Uses the LLM to decompose the user query into a structured Plan object.
+     * @param query The user's query.
+     * @return A Plan object.
+     */
+    private Plan decomposeQueryIntoPlan(String query) {
+        // This is a placeholder for the task decomposition logic.
+        // It uses Spring AI's structured output feature to get a JSON plan.
+        logger.info("Decomposing query into a plan...");
+        PromptTemplate promptTemplate = new PromptTemplate(DECOMPOSITION_PROMPT);
+        Map<String, Object> promptParameters = Map.of("query", query);
+
+        return this.chatClient.prompt(promptTemplate.create(promptParameters))
+                .call()
+                .entity(Plan.class);
+    }
+
+    /**
+     * Synthesizes the results from all steps into a final response.
+     * @param finalContext The accumulated results from all agent executions.
+     * @return A final, coherent response for the user.
+     */
+    private String aggregateResults(String finalContext) {
+        // For now, we just return the full context.
+        // A more advanced implementation would use an LLM to summarize and format the final response.
+        return "Execution complete. Here is the summary of all actions taken:\n\n" + finalContext;
+    }
+}
+```
+File: pokeeAgent/src/main/java/com/pokee/agent/dto/Task.java
+```
+package com.pokee.agent.dto;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+
+/**
+ * Data Transfer Object representing a single task in a plan.
+ * This structure is used for deserializing the JSON output from the LLM.
+ */
+public class Task {
+
+    private int step;
+    private String task;
+    @JsonProperty("agent_type")
+    private String agent_type;
+
+    // Getters and Setters
+    public int getStep() {
+        return step;
+    }
+
+    public void setStep(int step) {
+        this.step = step;
+    }
+
+    public String getTask() {
+        return task;
+    }
+
+    public void setTask(String task) {
+        this.task = task;
+    }
+
+    public String getAgent_type() {
+        return agent_type;
+    }
+
+    public void setAgent_type(String agent_type) {
+        this.agent_type = agent_type;
+    }
+
+    @Override
+    public String toString() {
+        return "Task{" +
+                "step=" + step +
+                ", task='" + task + '\'' +
+                ", agent_type='" + agent_type + '\'' +
+                '}';
+    }
+}
+```
+File: pokeeAgent/src/main/java/com/pokee/agent/dto/Plan.java
+```
+package com.pokee.agent.dto;
+
+import java.util.List;
+
+/**
+ * Data Transfer Object representing the overall plan generated by the MCP.
+ * It contains a list of tasks to be executed.
+ */
+public class Plan {
+
+    private List<Task> plan;
+
+    // Getters and Setters
+    public List<Task> getPlan() {
+        return plan;
+    }
+
+    public void setPlan(List<Task> plan) {
+        this.plan = plan;
+    }
+
+    @Override
+    public String toString() {
+        return "Plan{" +
+                "plan=" + plan +
+                '}';
+    }
+}
+```
